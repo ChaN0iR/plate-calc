@@ -54,8 +54,36 @@ svg rect.pl{cursor:pointer}
 <script src="data.js?v=31"></script><script>
 const P=[[1,'#8d6e63','1',.55],[1.25,'#9e9e9e','1.25',.6],[1.5,'#43a047','1.5',.68],[2,'#fdd835','2',.78],[2.5,'#1e88e5','2.5',.86],[5,'#e53935','5',1]];
 const INV=[8,4,4,4,4,4],TH=[13,16,17,22,17,20],TW=[15,24,25,30,26,28],Z=()=>[0,0,0,0,0,0];
-let WL=[],du=+(localStorage.getItem('du')||1),eq='槓鈴',pts=null,sel=new Set(),vw=4,same=null,msg='';const $=id=>document.getElementById(id),W=$('w');
-const BBOK=[0,4,5],ok=i=>eq!=='槓鈴'||BBOK.includes(i),MU=()=>eq==='啞鈴'&&du==2?2:1,S1=()=>eq==='啞鈴'&&du==1,rows=()=>ROWS.filter(r=>r.e===(S1()?'啞鈴1':eq)).map(r=>({...r,t:f2(r.t*MU())})),f2=x=>+(+x).toFixed(2);
+let WL=[],du=+(localStorage.getItem('du')||2),eq='槓鈴',pts=null,sel=new Set(),vw=4,same=null,msg='';const $=id=>document.getElementById(id),W=$('w');
+const BBOK=[0,4,5],ok=i=>eq!=='槓鈴'||BBOK.includes(i),MU=()=>eq==='啞鈴'&&du==2?2:1,S1=()=>eq==='啞鈴'&&du==1,f2=x=>+(+x).toFixed(2);
+const rows=()=>eq==='槓鈴'?ROWS.filter(r=>r.e==='槓鈴'):S1()?DBROWS.single:DBROWS.pair;
+
+// Weights are counted in exact quarter-kg units before adding the handles.
+const DBROWS=(()=>{
+ const single=[],pair=[],byWeight=new Map(),q=P.map(p=>Math.round(p[0]*4)),count=a=>a.reduce((n,v)=>n+v,0);
+ const better=(a,b)=>{const byCount=count(a)-count(b);if(byCount)return byCount;for(let i=a.length-1;i>=0;i--)if(a[i]!==b[i])return b[i]-a[i];return 0};
+ function each(i,w,c){
+  if(i===q.length){if(!byWeight.has(w))byWeight.set(w,[]);byWeight.get(w).push(c.slice());return}
+  for(let n=0;2*n<=INV[i];n++){c[i]=n;each(i+1,w+n*q[i],c)}
+ }
+ each(0,0,Z());
+ for(const [w,group] of byWeight){
+  group.sort(better);
+  const a=group[0];
+  single.push({e:'啞鈴1',t:f2(.3+w/2),m:2,p:[a,a]});
+  const same=group.find(c=>c.every((n,i)=>4*n<=INV[i]));
+  if(same){pair.push({e:'啞鈴',t:f2(.6+w),m:4,p:[same,same,same,same]});continue}
+  let best=null;
+  for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+   const a=group[i],b=group[j];
+   if(!a.every((n,k)=>2*(n+b[k])<=INV[k]))continue;
+   const score=count(a)+count(b);
+   if(!best||score<best.score)best={a,b,score};
+  }
+  if(best)pair.push({e:'啞鈴',t:f2(.6+w),m:4,p:[best.a,best.a,best.b,best.b]});
+ }
+ return {single:single.sort((a,b)=>a.t-b.t),pair:pair.sort((a,b)=>a.t-b.t)};
+})();
 function plates(c){let a=[];for(let i=5;i>=0;i--)for(let k=0;k<c[i];k++)a.push(i);return a}
 function sum(c){return c.reduce((s,n,i)=>s+n*P[i][0],0)}
 function used(){const u=Z();(pts||[]).forEach(c=>c.forEach((n,i)=>u[i]+=n));return u}
@@ -98,20 +126,21 @@ function planDB(){if(vw==1)return sleeve(pts[0]);const n=vw==2?1:2,H=70,mid=60,m
  if(n==2)s+=chip(W/2,rowH+15,'全部',sel.size==4,'togAll()',52);
  return `<svg viewBox="0 0 ${W} ${n==2?2*rowH+30:rowH+4}" preserveAspectRatio="xMidYMid meet">${s}</svg>`}
 function selName(){if(vw<4||!sel.size||sel.size==4)return '';return '→ '+tgt().map(k=>eq==='槓鈴'?'①②③④'[k]:'AB'[k>>1]+(k&1?'右':'左')).join(' ')}
+function plateRecipe(c){const a=plates(c);return a.length?a.map(i=>P[i][2]).join(' + ')+' kg':'不用掛片'}
 function head(){if(!pts)return '';const ws=pts.map(c=>f2(sum(c))),eqw=ws.every(w=>w===ws[0]),ident=pts.every(c=>c.join()===pts[0].join());
  if(eq==='槓鈴'){if(ident)return `<div class="st">每點 ${ws[0]} kg <span class="ok">×4</span></div>`;
   if(eqw)return `<div class="st">每點 ${ws[0]} kg <span class="warn">⚠ 配置不同</span></div>`;
   return `<div class="st warn">⚠ 各點不同 ①${ws[0]} ②${ws[1]} ③${ws[2]} ④${ws[3]}</div>`}
  const bad=[0,1].filter(k=>ws[2*k]!==ws[2*k+1]).map(k=>'AB'[k]);
- if(ident)return `<div class="st">每端 ${ws[0]} kg <span class="ok">×4</span></div>`;
+ if(ident)return `<div class="st">每端 ${plateRecipe(pts[0])} <span class="ok">×4 端</span></div>`;
  if(bad.length)return `<div class="st warn">⚠ ${bad.join('、')} 左右不同</div>`;
- if(eqw)return `<div class="st">每端 ${ws[0]} kg <span class="warn">⚠ 配置不同</span></div>`;
+ if(eqw)return `<div class="st">A 每端 ${plateRecipe(pts[0])}<br>B 每端 ${plateRecipe(pts[2])}</div>`;
  return `<div class="st warn">⚠ A、B 不同</div>`}
 function jump(){const v=num(W.value),R=rows(),lo=R.filter(r=>r.t<v-0.02).pop(),hi=R.find(r=>r.t>v+0.02);return `<div class="jump">${lo?`<button onclick="setW(${lo.t})">↓ ${lo.t}</button>`:'<span></span>'}${hi?`<button onclick="setW(${hi.t})">↑ ${hi.t}</button>`:'<span></span>'}</div>`}
 function stats(){const ws=pts.map(c=>f2(sum(c))),diff=!pts.every(c=>c.join()===pts[0].join()),w=`<b class="warn">⚠</b>`;
  const cell=(l,v,x)=>`<div><span>${l}</span><b>${v}${x?w:''}</b></div>`;
  if(eq==='槓鈴')return `<div class="stats">${cell('每點',ws[0],diff)}${cell('總重',f2(12+ws.reduce((a,b)=>a+b,0)))}</div>`;
- const a=dbw(0),b=dbw(1);if(S1())return `<div class="stats">${cell('一端',ws[0]===ws[1]?ws[0]:ws[0]+' / '+ws[1])}${cell('單支',a)}</div>`;return `<div class="stats">${cell('一端',ws[0],diff)}${cell('單支',a,a!==b)}${cell('兩支',f2(a+b))}</div>`}
+ const a=dbw(0),b=dbw(1);if(S1())return `<div class="stats">${cell('每端',pts[0].join()===pts[1].join()?plateRecipe(pts[0]):ws[0]+' / '+ws[1])}${cell('單支',a)}</div>`;return `<div class="stats">${cell('一端',ws[0],diff)}${cell('單支',a,a!==b)}${cell('兩支總重',f2(a+b))}</div>`}
 function draw(){const o=$('out');
  if(!pts){return}
  let h=(vw==4?head():'')+jump()+(eq==='槓鈴'?planBB():planDB())+stats();
@@ -122,18 +151,14 @@ function lookup(){const v=num(W.value);wch(v);$('hint').innerHTML=eq==='槓鈴'?
  if(isNaN(v)){pts=null;$('out').innerHTML='<div class="st">請輸入重量</div>';return}
  const R=rows(),r=R.find(r=>Math.abs(r.t-v)<0.025);
  if(!r){pts=null;const lo=R.filter(r=>r.t<v).pop(),hi=R.find(r=>r.t>v);
-  $('out').innerHTML=`<div class="st bad">✕ ${v} kg 湊不出來</div><div class="near">${lo?`<button onclick="setW(${lo.t})">↓ ${lo.t}</button>`:''}${hi?`<button onclick="setW(${hi.t})">↑ ${hi.t}</button>`:''}</div>`+(eq==='啞鈴'?'':'');return}
+  $('out').innerHTML=`<div class="st bad">✕ ${v} kg ${eq==='啞鈴'?'無法對稱配片':'湊不出來'}</div><div class="near">${lo?`<button onclick="setW(${lo.t})">↓ ${lo.t}</button>`:''}${hi?`<button onclick="setW(${hi.t})">↑ ${hi.t}</button>`:''}</div>`+(eq==='啞鈴'?'':'');return}
  pts=ptsOf(r).map(c=>c.slice());draw()}
-function canAdd(i){if(!pts||!ok(i))return false;const T=tgt(),u=used();if(INV[i]-u[i]<T.length)return false;
- if(eq==='啞鈴'&&i==5){for(const k of new Set(T.map(e=>e>>1))){const add=T.filter(e=>e>>1==k).length*5;if(dbw(k)+add<20-1e-9)return false}}return true}
+function canAdd(i){return !!pts&&ok(i)&&INV[i]-used()[i]>=tgt().length}
 function drawPbs(){const u=used();let h='';for(let i=5;i>=0;i--){if(!ok(i))continue;const left=INV[i]-u[i];h+=`<button onclick="add(${i})" ${canAdd(i)?'':'disabled'}>${P[i][2]}<small>剩${left}</small></button>`}
  $('pbs').innerHTML=h+'<button class="clr" onclick="clr()">清除</button>';$('seg').innerHTML=(S1()?[1,2]:[1,2,4]).map(m=>`<button class="${vw==m?'on':''}" onclick="setVw(${m})">${m}端</button>`).join('');$('lbl').textContent=selName()}
 function syncW(){W.value=eq==='槓鈴'?f2(12+pts.reduce((s,c)=>s+sum(c),0)):du==2?f2(dbw(0)+dbw(1)):dbw(0)}
-function add(i){msg='';if(!pts)pts=[Z(),Z(),Z(),Z()];if(!canAdd(i)){if(eq==='啞鈴'&&i==5)flash('5 kg 只能用在 20 kg 以上的啞鈴');render();return}tgt().forEach(k=>pts[k][i]++);syncW();render()}
-function rm(i,k){msg='';if(k<0){const bk=pts.map(c=>c.slice());pts.forEach(c=>{if(c[i])c[i]--});if(eq==='啞鈴'&&[0,1].some(d=>(pts[2*d][5]||pts[2*d+1][5])&&dbw(d)<20-1e-9)){pts=bk;flash('5 kg 啞鈴需 ≥ 20 kg');render();return}syncW();render();return}
- if(!pts[k][i])return;pts[k][i]--;
- if(eq==='啞鈴'){const d=k>>1;if((pts[2*d][5]||pts[2*d+1][5])&&dbw(d)<20-1e-9){pts[k][i]++;flash('不能移除：啞鈴 '+'AB'[d]+' 有 5 kg 片，重量不能低於 20 kg');render();return}}
- syncW();render()}
+function add(i){msg='';if(!pts)pts=[Z(),Z(),Z(),Z()];if(!canAdd(i)){render();return}tgt().forEach(k=>pts[k][i]++);syncW();render()}
+function rm(i,k){msg='';if(k<0)pts.forEach(c=>{if(c[i])c[i]--});else if(pts[k][i])pts[k][i]--;else return;syncW();render()}
 function clr(){msg='';pts=[Z(),Z(),Z(),Z()];sel=new Set();vw=getVw();syncW();render()}
 function flash(t){msg=t;clearTimeout(flash.t);flash.t=setTimeout(()=>{msg='';render()},2500)}
 function selT(k){sel=new Set(k==='all'?[]:k==='A'?[0,1]:k==='B'?[2,3]:[k]);render()}
